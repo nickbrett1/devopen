@@ -1,0 +1,50 @@
+#!/bin/bash
+# This file is executed every time the dev container starts up or resumes.
+# It checks that sshd and tailscaled are running and starts them if not, then
+# keeps goose current. devopen talks to this container over SSH/tailscale
+# (mosh from Blink) and opens a VS Code window attached to it, so sshd and
+# tailscaled coming back up is what makes a restarted container reachable.
+
+echo "INFO: Checking SSH service status..."
+if ! pgrep -x sshd >/dev/null; then
+    echo "INFO: SSH service not running. Starting it..."
+    sudo service ssh restart
+fi
+
+# NOTE: no socat CDP tunnel here. notes-mcp still starts one, but it cannot
+# work: there is no `host.docker.internal` from inside a Linux container, and
+# the Dev Containers extension already auto-forwards CDP (0.250.250.254:9222).
+# genproj removed it for the same reason; devopen never needed it.
+
+echo "INFO: Checking Tailscale status..."
+if ! pgrep -x tailscaled >/dev/null; then
+    echo "INFO: Tailscale daemon not running. Starting it..."
+    sudo start-stop-daemon --start --background --oknodo --pidfile /var/run/tailscaled.pid --make-pidfile --exec /usr/sbin/tailscaled -- --state=/var/lib/tailscale/tailscaled.state
+fi
+
+echo "INFO: Checking goose version..."
+if command -v goose >/dev/null 2>&1; then
+    # `goose update` downloads the whole release even when the installed build
+    # is already current (~55MB, ~10s on every start). Ask GitHub for the
+    # latest stable tag and update only when it differs. Any failure here
+    # (offline, rate-limited, unparseable, no curl) leaves `latest` empty and
+    # falls back to updating, which is the old behaviour.
+    installed="$(goose --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"
+    latest="$(curl -fsSL --max-time 10 https://api.github.com/repos/aaif-goose/goose/releases/latest 2>/dev/null \
+        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' | head -n1)"
+    if [ -n "$installed" ] && [ "$installed" = "$latest" ]; then
+        echo "INFO: goose $installed is already the latest stable release - skipping update."
+    else
+        echo "INFO: goose ${installed:-unknown} -> ${latest:-latest} - updating..."
+        goose update || echo "WARN: goose update failed, keeping current version"
+    fi
+fi
+
+echo "INFO: Checking the container agent..."
+if [ -x "/workspaces/devopen/scripts/agent-dev.sh" ]; then
+    "/workspaces/devopen/scripts/agent-dev.sh" start || true
+else
+    echo "INFO: scripts/agent-dev.sh not found, skipping the container agent"
+fi
+
+echo "INFO: Services check/startup complete."

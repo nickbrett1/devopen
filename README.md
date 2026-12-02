@@ -53,6 +53,10 @@ base image with Python 3.12, a `.venv` holding pytest + ruff (`pip install -e .
 SSH + tailscaled for mosh from Blink, and the goose config. Run the tests
 inside it with `pytest -q`.
 
+`postStartCommand` also brings up the container's own A2A agent — `devopen-dev`
+— via `scripts/agent-dev.sh`, the same payload every other repo's container
+runs. `scripts/agent-dev.sh status` reports whether it is up.
+
 ## Uninstallation
 
 ```bash

@@ -1,8 +1,6 @@
 {
   "name": "devopen",
   "runArgs": [
-    "--name",
-    "devopen-devcontainer",
     "--sysctl",
     "net.ipv6.conf.all.disable_ipv6=1",
     "--cap-add=NET_ADMIN",

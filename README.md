@@ -44,6 +44,15 @@ The installer:
 3. writes `~/.devopen/config.json` (mode 600)
 4. ensures the `devcontainer` CLI is present
 
+### Developing devopen in its own devcontainer
+
+devopen is itself a devcontainer project, so `devopen devopen` opens this repo
+in a container like any other workspace. `.devcontainer/` builds the Python
+base image with Python 3.12, a `.venv` holding pytest + ruff (`pip install -e .
+&& pip install pytest ruff` in `post-create-setup.sh`), zsh/tmux dotfiles,
+SSH + tailscaled for mosh from Blink, and the goose config. Run the tests
+inside it with `pytest -q`.
+
 ## Uninstallation
 
 ```bash

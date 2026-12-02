@@ -7,7 +7,14 @@
 
 CURRENT_USER=$(whoami)
 USER_HOME_DIR="$HOME"
-WORKSPACE="/workspaces/devopen"
+# postCreate runs with the workspace as CWD, but derive it explicitly:
+# a clone checked out under a different directory name (devopen-verify,
+# a worktree, a PR checkout) then still sets up the right .venv instead of
+# writing one into $HOME.
+WORKSPACE="$(pwd)"
+if [ ! -f "$WORKSPACE/pyproject.toml" ]; then
+    WORKSPACE="/workspaces/devopen"
+fi
 
 echo "INFO: Restoring or backing up SSH host keys..."
 sudo mkdir -p /var/lib/tailscale/ssh

@@ -654,6 +654,39 @@ def _vscode_devcontainer_uri(local_folder, workspace_path):
     return f"vscode-remote://{authority}{workspace_path}"
 
 
+def _window_open_for(local_folder):
+    """Best-effort: is a VS Code window already showing `local_folder`?
+
+    This is the same UI-script probe devreap uses (System Events, window-title
+    token match), because VS Code implements no AppleScript suite and cannot be
+    asked directly. Two honest limits, both inherited from that probe: it needs
+    Accessibility permission for whatever runs devopen, and it sees no windows
+    at all while the Mac's screen is locked or asleep. Either way the answer is
+    "no window found", and `if_missing` opens one — never worse than the plain
+    open it replaces, only quieter when a window really is there.
+    """
+    if sys.platform != "darwin":
+        return False
+    base = os.path.basename(local_folder.rstrip("/"))
+    if not base:
+        return False
+    script = ('tell application "System Events" to tell process "Code" '
+              'to return name of every window')
+    try:
+        r = subprocess.run(["osascript", "-e", script],
+                           capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if r.returncode != 0:
+        return False
+    # osascript prints an AppleScript list comma-separated. A title can contain
+    # a comma, but the token match below is what decides, so a split title only
+    # ever loses a match (→ open), never invents one.
+    titles = [t.strip() for t in (r.stdout or "").split(",") if t.strip()]
+    token = re.compile(r"(?<![A-Za-z0-9_.-])" + re.escape(base) + r"(?![A-Za-z0-9_.-])")
+    return any(token.search(t) for t in titles)
+
+
 def open_in_vscode(container_id, workspace_folder, on_log=log_stdout):
     workspace_path = _container_workspace_path(container_id, workspace_folder)
     uri = _vscode_devcontainer_uri(workspace_folder, workspace_path)
@@ -987,10 +1020,15 @@ def open_repo(repo_url, branch=None, workspaces_dir=None, on_log=log_stdout,
     When omitted, devopen prints a `blink://host/?…` link without a key param
     so Blink uses its default key.
 
-    open_window: when False, start/reuse the container but do not open a VS
-    Code window — the container stays up for mosh/ssh/agents. The return value
-    is then None, because there is no window URI to hand back.
+    open_window: True (default) always opens a new window; False starts/reuses
+    the container without one (the container then stays up for mosh/ssh/
+    agents, and the return value is None); "if_missing" opens a window only
+    when this workspace does not already have one, so repeated opens do not
+    stack windows. The check is best-effort (see `_window_open_for`).
     """
+    if open_window not in (True, False, "if_missing"):
+        raise DevopenError(
+            f"open_window must be True, False or 'if_missing' (got {open_window!r})")
     repo_url = normalize_repo(repo_url)
     if not repo_url:
         raise DevopenError("repo URL is required.")
@@ -1076,7 +1114,18 @@ def open_repo(repo_url, branch=None, workspaces_dir=None, on_log=log_stdout,
             on_log(f"[devopen] mosh-ready: mosh {user}@{ip}   (ssh {user}@{ip})")
         user = _remote_user(folder)
         on_log(f"[devopen] blink-host: {blink_url(hostname, user, key=blink_key or None)}")
-    if open_window:
+    if open_window == "if_missing":
+        # Idempotent attach: the caller's idea of "a window is open" is a
+        # snapshot that can be seconds stale, so ask at the moment of opening.
+        if _window_open_for(folder):
+            uri = _vscode_devcontainer_uri(
+                folder, _container_workspace_path(container_id, folder))
+            on_log("[devopen] a VS Code window is already open for this workspace "
+                   "— leaving it alone.")
+        else:
+            on_log("[devopen] if-missing: no window found — opening one.")
+            uri = open_in_vscode(container_id, folder, on_log=on_log)
+    elif open_window:
         uri = open_in_vscode(container_id, folder, on_log=on_log)
     else:
         # No window means nothing stops the container when a UI closes: the

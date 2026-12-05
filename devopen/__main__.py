@@ -139,6 +139,13 @@ def main(argv=None):
              "blink://host deep link (default: DEVOPEN_BLINK_KEY env or config 'blink_key')",
     )
     parser.add_argument(
+        "--window-if-missing", dest="open_window", action="store_const",
+        const="if_missing",
+        help="Open a VS Code window only when this workspace has none — "
+             "repeated opens do not stack windows. While the Mac's screen is "
+             "locked windows are not visible, so it opens one anyway",
+    )
+    parser.add_argument(
         "--no-window", dest="open_window", action="store_false",
         help="Start/reuse the container but do not open a VS Code window "
              "(for mosh/ssh/agents, or a machine with no display). The "
@@ -154,6 +161,10 @@ def main(argv=None):
              "(skips Docker layer cache). Workspace files and named volumes persist "
              "(node_modules in the workspace is NOT touched)",
     )
+    # store_false and store_const share one dest; pin its default explicitly so
+    # whichever action argparse lists last cannot change the meaning of a bare
+    # `devopen repo` (devopen has always opened a window).
+    parser.set_defaults(open_window=True)
     args = parser.parse_args(argv)
 
     repo = args.repo

@@ -54,12 +54,71 @@ def test_window_is_still_the_default(wired):
     assert wired["vscode"] == ["/w/acme"]
 
 
+def test_if_missing_leaves_an_existing_window_alone(wired, monkeypatch):
+    """The caller's window_open flag can be a 30s-old snapshot; the decision is
+    re-made here, against the windows that exist now. Skipping still returns
+    the URI a window would have — the caller opened *this* workspace, and it
+    is attached either way."""
+    monkeypatch.setattr(opener, "_window_open_for", lambda folder: True)
+    monkeypatch.setattr(opener, "_container_workspace_path",
+                        lambda cid, folder: "/workspaces/acme")
+    monkeypatch.setattr(opener, "_vscode_devcontainer_uri",
+                        lambda folder, path: "vscode-remote://kept")
+    uri = opener.open_repo("acme/widget", open_window="if_missing",
+                           on_log=wired["log"].append)
+    assert uri == "vscode-remote://kept"
+    assert wired["vscode"] == []
+    assert any("already open" in line for line in wired["log"])
+
+
+def test_if_missing_opens_when_there_is_no_window(wired, monkeypatch):
+    monkeypatch.setattr(opener, "_window_open_for", lambda folder: False)
+    uri = opener.open_repo("acme/widget", open_window="if_missing",
+                           on_log=wired["log"].append)
+    assert uri == "vscode-remote://x/y"
+    assert wired["vscode"] == ["/w/acme"]
+
+
+def test_an_unknown_window_mode_is_refused(wired):
+    with pytest.raises(opener.DevopenError):
+        opener.open_repo("acme/widget", open_window="sometimes")
+
+
+def test_window_probe_matches_titles_by_whole_token(monkeypatch):
+    """The sibling trap devreap documents: opening 'galactic-unicorn' must not
+    be satisfied by the window for 'galactic-unicorn-remote'."""
+    import subprocess
+
+    monkeypatch.setattr(opener.sys, "platform", "darwin")
+    monkeypatch.setattr(opener.subprocess, "run",
+                        lambda *a, **kw: subprocess.CompletedProcess(
+                            args=a, returncode=0,
+                            stdout="galactic-unicorn-remote — Dev Container: x, "
+                                   "other — README.md",
+                            stderr=""))
+    assert opener._window_open_for("/w/galactic-unicorn-remote") is True
+    assert opener._window_open_for("/w/galactic-unicorn") is False
+
+
+def test_window_probe_treats_a_failure_as_no_window(monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(opener.sys, "platform", "darwin")
+    monkeypatch.setattr(opener.subprocess, "run",
+                        lambda *a, **kw: subprocess.CompletedProcess(
+                            args=a, returncode=1, stdout="", stderr="not authorised"))
+    assert opener._window_open_for("/w/acme") is False
+
+
 def test_cli_no_window_flag_reaches_open_repo(monkeypatch, wired):
     seen = {}
     monkeypatch.setattr(cli, "open_repo",
                         lambda repo, **kw: seen.update(kw) or None)
     assert cli.main(["--no-window", "acme/widget"]) == 0
     assert seen["open_window"] is False
+
+    assert cli.main(["--window-if-missing", "acme/widget"]) == 0
+    assert seen["open_window"] == "if_missing"
 
     assert cli.main(["acme/widget"]) == 0
     assert seen["open_window"] is True

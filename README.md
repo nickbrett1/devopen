@@ -219,6 +219,24 @@ Two things follow from there being no window:
 This is the mode devdash exposes as **Start** (container only) — the right
 answer when the Mac's screen is locked or you only want the container up.
 
+### Open only if there is no window yet
+
+`--window-if-missing` (`open_repo(open_window="if_missing")`) attaches a
+window only when this workspace does not already have one, so repeated opens —
+a script, an agent, a phone whose `window_open` snapshot is a few seconds
+stale — never stack windows:
+
+```bash
+devopen --window-if-missing nickbrett1/parquet-peek
+```
+
+The check runs at the moment of opening (System Events window titles, the same
+probe devreap uses). It is best-effort: while the Mac's screen is locked or
+asleep no window is visible, so it opens one anyway — the same result as a
+plain open, never a refusal. When it does skip, it still returns the
+`vscode-remote://` URI the window is attached to, so a caller is not left
+without an answer.
+
 ### Clean rebuilds (no cache)
 
 Rebuilds (`--fresh` or answering `y` to the prompt) remove the container but

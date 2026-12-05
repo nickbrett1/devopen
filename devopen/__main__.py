@@ -139,6 +139,12 @@ def main(argv=None):
              "blink://host deep link (default: DEVOPEN_BLINK_KEY env or config 'blink_key')",
     )
     parser.add_argument(
+        "--no-window", dest="open_window", action="store_false",
+        help="Start/reuse the container but do not open a VS Code window "
+             "(for mosh/ssh/agents, or a machine with no display). The "
+             "container keeps running until something stops it",
+    )
+    parser.add_argument(
         "--fresh", action="store_true",
         help="Force a fresh container: remove + rebuild instead of reusing an existing one (no prompt)",
     )
@@ -165,7 +171,7 @@ def main(argv=None):
             repo, branch=args.branch, workspaces_dir=workspaces_dir,
             tailscale=args.tailscale, tailscale_authkey=authkey,
             tailscale_hostname=args.hostname, blink_key=blink_key,
-            fresh=args.fresh, clean=args.clean,
+            fresh=args.fresh, clean=args.clean, open_window=args.open_window,
         )
         return 0
     except DevopenError as e:

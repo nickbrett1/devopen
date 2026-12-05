@@ -197,6 +197,28 @@ tailscale/SSH state survives. Force a rebuild with no prompt via `--fresh`:
 devopen --fresh nickbrett1/parquet-peek
 ```
 
+### Headless start (no VS Code window)
+
+`--no-window` runs the whole flow — clone/fetch, `devcontainer up`, postStart,
+tailscale registration, sshd/host keys, the `mosh-ready` and `blink-host`
+lines — and then stops short of opening VS Code. The container is left running
+so you can reach it over mosh/ssh or let an agent use it:
+
+```bash
+devopen --no-window nickbrett1/parquet-peek
+```
+
+Two things follow from there being no window:
+
+- **Nothing stops the container.** The Dev Containers extension stops a
+  container when its window closes; with no window that never happens, so it
+  keeps running until `devreap`/devdash closes it or you stop it yourself.
+- **There is no URI to report.** `open_repo(open_window=False)` returns `None`
+  (the CLI exits 0). The useful output is the `mosh-ready` / `blink-host` lines.
+
+This is the mode devdash exposes as **Start** (container only) — the right
+answer when the Mac's screen is locked or you only want the container up.
+
 ### Clean rebuilds (no cache)
 
 Rebuilds (`--fresh` or answering `y` to the prompt) remove the container but

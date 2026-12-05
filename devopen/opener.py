@@ -977,7 +977,7 @@ def tailscale_up(container_id, hostname, authkey=None, on_log=log_stdout):
 
 def open_repo(repo_url, branch=None, workspaces_dir=None, on_log=log_stdout,
               tailscale=None, tailscale_authkey=None, tailscale_hostname=None,
-              blink_key=None, fresh=False, clean=False):
+              blink_key=None, fresh=False, clean=False, open_window=True):
     """Full open flow. Returns the vscode-remote URI on success.
 
     tailscale: True = always register; False = never; None = ask on the CLI
@@ -986,6 +986,10 @@ def open_repo(repo_url, branch=None, workspaces_dir=None, on_log=log_stdout,
     blink_key: optional name of the SSH key in Blink Shell for this host.
     When omitted, devopen prints a `blink://host/?…` link without a key param
     so Blink uses its default key.
+
+    open_window: when False, start/reuse the container but do not open a VS
+    Code window — the container stays up for mosh/ssh/agents. The return value
+    is then None, because there is no window URI to hand back.
     """
     repo_url = normalize_repo(repo_url)
     if not repo_url:
@@ -1072,7 +1076,15 @@ def open_repo(repo_url, branch=None, workspaces_dir=None, on_log=log_stdout,
             on_log(f"[devopen] mosh-ready: mosh {user}@{ip}   (ssh {user}@{ip})")
         user = _remote_user(folder)
         on_log(f"[devopen] blink-host: {blink_url(hostname, user, key=blink_key or None)}")
-    uri = open_in_vscode(container_id, folder, on_log=on_log)
+    if open_window:
+        uri = open_in_vscode(container_id, folder, on_log=on_log)
+    else:
+        # No window means nothing stops the container when a UI closes: the
+        # Dev Containers extension's shutdown behaviour never applies. That is
+        # the point of this mode (mosh/ssh/agents), but it also means the
+        # container lives until something explicitly stops it.
+        uri = None
+        on_log(f"[devopen] container {container_id[:12]} is up — no VS Code window opened.")
     on_log("Done.")
     return uri
 
